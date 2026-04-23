@@ -81,7 +81,6 @@ class SinusoidalPositionalEncoding(PositionalEncodingBase):
         if d_model % 2 != 0:
             raise ValueError("d_model must be even for sinusoidal positional encoding")
         
-        self._pe = None
         self._build_positional_encoding()
     
     def _build_positional_encoding(self):
@@ -105,6 +104,8 @@ class SinusoidalPositionalEncoding(PositionalEncodingBase):
         
         pe = pe.unsqueeze(0)
         
+        if '_pe' in self._buffers:
+            del self._buffers['_pe']
         self.register_buffer('_pe', pe)
     
     def get_encoding(self, seq_len: int, start_pos: int = 0) -> torch.Tensor:
@@ -156,19 +157,19 @@ class SinusoidalPositionalEncoding(PositionalEncodingBase):
         pe = self._pe.squeeze(0)
         original_len = pe.size(0)
         
-        original_positions = torch.arange(0, original_len, dtype=torch.float)
         target_positions = torch.linspace(0, original_len - 1, target_len)
         
         if method == 'linear':
-            interpolated = []
-            for i in range(self.d_model):
-                values = pe[:, i]
-                interpolated_values = torch.lerp(
-                    values[:-1], values[1:],
-                    target_positions - torch.floor(target_positions)
-                )
-                interpolated.append(interpolated_values)
-            interpolated_pe = torch.stack(interpolated, dim=1)
+            floor_pos = torch.floor(target_positions).long()
+            ceil_pos = torch.ceil(target_positions).long()
+            weight = target_positions - floor_pos.float()
+            
+            floor_pos = torch.clamp(floor_pos, 0, original_len - 1)
+            ceil_pos = torch.clamp(ceil_pos, 0, original_len - 1)
+            
+            weight = weight.unsqueeze(1)
+            
+            interpolated_pe = (1 - weight) * pe[floor_pos] + weight * pe[ceil_pos]
         else:
             indices = torch.round(target_positions).long()
             indices = torch.clamp(indices, 0, original_len - 1)

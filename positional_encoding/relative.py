@@ -56,7 +56,6 @@ class RotaryPositionalEncoding(nn.Module):
         if d_model % 2 != 0:
             raise ValueError("d_model must be even for RoPE")
         
-        self._freqs_cis = None
         self._build_freqs_cis()
     
     def _build_freqs_cis(self):
@@ -77,6 +76,8 @@ class RotaryPositionalEncoding(nn.Module):
         
         freqs_cis = torch.polar(torch.ones_like(freqs), freqs)
         
+        if '_freqs_cis' in self._buffers:
+            del self._buffers['_freqs_cis']
         self.register_buffer('_freqs_cis', freqs_cis)
     
     def get_rotary_embedding(self, seq_len: int, start_pos: int = 0) -> torch.Tensor:
